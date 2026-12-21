@@ -17,11 +17,21 @@ public class CourseRepository : ICourseRepository
                 c.Registrations.Count(r => r.Status != RegistrationStatus.Cancelled)))
             .FirstOrDefaultAsync();
 
-    // TODO(ch3a-T6): AsNoTracking; when search is not blank filter with EF.Functions.ILike(c.Title, $"%{search}%");
-    //   OrderBy title, Skip/Take for the page, Select to CourseSummary with the active registration count
-    //   as a subquery. The whole list must be ONE SQL statement (no query inside a loop).
-    public Task<IReadOnlyList<CourseSummary>> SearchAsync(string? search, int page, int size)
-        => throw new NotImplementedException("TODO(ch3a-T6)");
+    public async Task<IReadOnlyList<CourseSummary>> SearchAsync(string? search, int page, int size)
+    {
+        var query = _db.Courses.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(c => EF.Functions.ILike(c.Title, $"%{search}%"));
+
+        // The count is a subquery, so the whole page is a single SQL statement (no N+1).
+        return await query
+            .OrderBy(c => c.Title)
+            .Skip((page - 1) * size)
+            .Take(size)
+            .Select(c => new CourseSummary(c.Id, c.Title, c.Capacity, c.Fee,
+                c.Registrations.Count(r => r.Status != RegistrationStatus.Cancelled)))
+            .ToListAsync();
+    }
 
     public Task<bool> TitleExistsAsync(string title, int? exceptId = null)
         => _db.Courses.AnyAsync(c => c.Title == title && (exceptId == null || c.Id != exceptId));

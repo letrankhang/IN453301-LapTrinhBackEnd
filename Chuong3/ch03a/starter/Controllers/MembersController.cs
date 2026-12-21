@@ -13,11 +13,15 @@ public class MembersController : ControllerBase
     public MembersController(IMemberService members) => _members = members;
 
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<MemberDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<IReadOnlyList<MemberDto>>> GetAll(
         [FromQuery, Range(1, 10_000)] int page = 1, [FromQuery, Range(1, 100)] int size = 10)
         => Ok(await _members.GetAllAsync(page, size));
 
     [HttpGet("{id:int}")]
+    [ProducesResponseType<MemberDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MemberDto>> GetById(int id)
     {
         var member = await _members.GetAsync(id);
@@ -27,6 +31,9 @@ public class MembersController : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType<MemberDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(CreateMemberRequest request)
         => this.ToActionResult(await _members.CreateAsync(request),
             dto => CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto));

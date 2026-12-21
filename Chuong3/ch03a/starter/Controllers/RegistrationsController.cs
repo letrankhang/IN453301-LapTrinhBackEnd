@@ -12,17 +12,27 @@ public class RegistrationsController : ControllerBase
     private readonly IRegistrationService _registrations;
     public RegistrationsController(IRegistrationService registrations) => _registrations = registrations;
 
-    // TODO(ch3a-T6): this.ToActionResult(await _registrations.GetByCourseAsync(courseId, status), list => Ok(list)).
     [HttpGet("courses/{courseId:int}/registrations")]
-    public Task<IActionResult> GetByCourse(int courseId, [FromQuery] RegistrationStatus? status)
-        => throw new NotImplementedException("TODO(ch3a-T6)");
+    [ProducesResponseType<IReadOnlyList<RegistrationDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetByCourse(int courseId, [FromQuery] RegistrationStatus? status)
+        => this.ToActionResult(await _registrations.GetByCourseAsync(courseId, status), list => Ok(list));
 
     [HttpPost("courses/{courseId:int}/registrations")]
+    [ProducesResponseType<RegistrationDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register(int courseId, CreateRegistrationRequest request)
         => this.ToActionResult(await _registrations.RegisterAsync(courseId, request.MemberId),
             dto => Created($"/api/registrations/{dto.Id}", dto));
 
     [HttpPatch("registrations/{id:int}")]
+    [ProducesResponseType<RegistrationDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> ChangeStatus(int id, UpdateRegistrationStatusRequest request)
         => this.ToActionResult(await _registrations.ChangeStatusAsync(id, request.Status!.Value), dto => Ok(dto));
 }

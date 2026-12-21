@@ -9,9 +9,8 @@ public class CourseService : ICourseService
     private readonly ICourseRepository _courses;
     public CourseService(ICourseRepository courses) => _courses = courses;
 
-    // TODO(ch3a-T6): repository.SearchAsync, then map each CourseSummary with ToDto().
-    public Task<IReadOnlyList<CourseDetailDto>> GetAllAsync(string? search, int page, int size)
-        => throw new NotImplementedException("TODO(ch3a-T6)");
+    public async Task<IReadOnlyList<CourseDetailDto>> GetAllAsync(string? search, int page, int size)
+        => (await _courses.SearchAsync(search, page, size)).Select(c => c.ToDto()).ToList();
 
     public async Task<CourseDetailDto?> GetAsync(int id) => (await _courses.GetSummaryAsync(id))?.ToDto();
 
