@@ -1,2 +1,21 @@
-# TODO(ch3c-T5): keep the build context small and free of secrets. At least:
-#   bin/ and obj/ of every project, logs/, TestResults/, tests/, postman/, scripts/, .git/, .github/, .env and *.md
+# Keep the build context small and free of secrets.
+**/bin/
+**/obj/
+**/logs/
+**/TestResults/
+**/coverage/
+**/.vs/
+**/.idea/
+**/*.user
+**/appsettings.Local.json
+**/.env
+**/.env.*
+.git/
+.github/
+.config/
+tests/
+postman/
+scripts/
+**/*.md
+Dockerfile
+docker-compose*.yml

@@ -50,7 +50,8 @@ builder.Services.AddRouting(o => o.LowercaseUrls = true);   // Location: /api/co
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
-// TODO(ch3c-T5): readiness probe: builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
+// Readiness probe: /health is Healthy only when the database answers.
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
@@ -88,7 +89,7 @@ app.UseMiddleware<CorrelationIdMiddleware>();   // before request logging, so th
 // One summary line per HTTP request. The explicit Logger is this host's logger, not the static Log.Logger.
 app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
 app.MapControllers();
-// TODO(ch3c-T5): app.MapHealthChecks("/health");
+app.MapHealthChecks("/health");
 app.Run();
 
 // Lets WebApplicationFactory<Program> in the test project reach this entry point.
