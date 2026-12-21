@@ -8,6 +8,7 @@ using EduHub.Api.Middleware;
 using EduHub.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 var cfg = builder.Configuration;
@@ -36,10 +37,16 @@ builder.Services.AddScoped<IRegistrationService, RegistrationService>();
 // ---- ch3b-T1 / T2: caching -------------------------------------------------------------------
 builder.Services.AddMemoryCache();                                        // IMemoryCache in the app's RAM (given)
 builder.Services.AddSingleton<ICourseCache, CourseCache>();               // singleton: it only uses singleton caches (given)
-// TODO(ch3b-T2): replace the in-process placeholder below with Redis:
-//   builder.Services.AddStackExchangeRedisCache(o => { o.Configuration = cfg["Redis:ConnectionString"]; o.InstanceName = "eduhub:"; });
-//   (docker compose up -d starts Redis on localhost:6379; the package is already in the .csproj)
-builder.Services.AddDistributedMemoryCache();
+builder.Services.AddStackExchangeRedisCache(o =>                          // IDistributedCache in Redis
+{
+    // Fail fast when Redis is down: CourseCache then uses the database instead of waiting for timeouts.
+    var redis = ConfigurationOptions.Parse(cfg["Redis:ConnectionString"] ?? "localhost:6379");
+    redis.AbortOnConnectFail = false;
+    redis.ConnectTimeout = 1000;
+    redis.BacklogPolicy = BacklogPolicy.FailFast;
+    o.ConfigurationOptions = redis;
+    o.InstanceName = "eduhub:";
+});
 
 // ---- ch3b-T3: Output Caching -----------------------------------------------------------------
 // TODO(ch3b-T3): builder.Services.AddOutputCache(...) with a policy named CachePolicies.Catalog:

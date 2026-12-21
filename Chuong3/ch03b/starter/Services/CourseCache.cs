@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EduHub.Api.Dtos;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -13,6 +14,7 @@ public sealed class CourseCache : ICourseCache
     // Lists are cached under "courses:list:v<version>:<search>:<page>:<size>"; changing the version in Redis abandons
     // all old lists at once (they expire by TTL). This is how many keys are invalidated without scanning for them.
     private const string VersionKey = "courses:list:version";
+    private const int MaxTermLength = 100;
 
     private readonly IMemoryCache _memory;
     private readonly IDistributedCache _distributed;
@@ -49,19 +51,57 @@ public sealed class CourseCache : ICourseCache
 
     // ---- ch3b-T2: IDistributedCache (Redis), cache-aside with a version key ----
 
-    // TODO(ch3b-T2): cache the list in IDistributedCache (Redis).
-    //   1. term = Uri.EscapeDataString((search ?? "").Trim().ToLowerInvariant()); if it is longer than 100 characters, skip the cache.
-    //   2. version = await _distributed.GetStringAsync(VersionKey) ?? "0"; key = $"courses:list:v{version}:{term}:{page}:{size}".
-    //   3. GetStringAsync(key): on a hit, JsonSerializer.Deserialize<List<CourseDetailDto>> and return it (no SQL).
-    //   4. on a miss call load() and SetStringAsync(key, JsonSerializer.Serialize(list), TTL 2 minutes absolute).
-    //   5. a Redis outage must not take the API down: wrap the cache calls in try/catch, log a warning, fall back to load().
-    public Task<IReadOnlyList<CourseDetailDto>> GetOrLoadListAsync(
+    public async Task<IReadOnlyList<CourseDetailDto>> GetOrLoadListAsync(
         string? search, int page, int size, Func<Task<IReadOnlyList<CourseDetailDto>>> load)
-        => load();
+    {
+        var term = Uri.EscapeDataString((search ?? "").Trim().ToLowerInvariant());
+        if (term.Length > MaxTermLength)
+            return await load();
 
-    // TODO(ch3b-T2): invalidation. Write a new random version (Guid.NewGuid().ToString("N")) to VersionKey with an
-    //   absolute expiry of 1 day. Every list key built from the old version is never read again. Catch and log
-    //   exceptions here too: a failed invalidation must not turn a successful write into a 500.
-    public Task InvalidateListsAsync()
-        => Task.CompletedTask;
+        string key;
+        try
+        {
+            var version = await _distributed.GetStringAsync(VersionKey) ?? "0";
+            key = $"courses:list:v{version}:{term}:{page}:{size}";
+            var json = await _distributed.GetStringAsync(key);
+            if (json is not null && JsonSerializer.Deserialize<List<CourseDetailDto>>(json) is { } cached)
+                return cached;
+        }
+        catch (Exception ex)
+        {
+            // A Redis outage must not take the API down.
+            _logger.LogWarning(ex, "Cannot read the course list from the cache; using the database");
+            return await load();
+        }
+
+        var list = await load();   // outside the try blocks: a database error is not a cache error
+        try
+        {
+            await _distributed.SetStringAsync(key, JsonSerializer.Serialize(list), new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2),
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cannot store the course list in the cache");
+        }
+        return list;
+    }
+
+    public async Task InvalidateListsAsync()
+    {
+        try
+        {
+            await _distributed.SetStringAsync(VersionKey, Guid.NewGuid().ToString("N"), new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(1),
+            });
+        }
+        catch (Exception ex)
+        {
+            // The write already succeeded; stale lists disappear by TTL.
+            _logger.LogWarning(ex, "Cannot invalidate the cached course lists");
+        }
+    }
 }
