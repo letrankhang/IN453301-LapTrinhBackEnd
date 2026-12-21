@@ -12,16 +12,31 @@ using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// TODO(ch3c-T1): replace the default logger with Serilog (builder.Host.UseSerilog(...)).
-//   Use the overload with (ctx, services, lc) and pass preserveStaticLogger: true so tests can start several hosts.
-//   - MinimumLevel.Information(); MinimumLevel.Override("Microsoft.AspNetCore", Warning) and ("Microsoft.EntityFrameworkCore", Warning)
-//   - .ReadFrom.Services(services)       (lets the test project plug in an in-memory sink: do not skip it)
-//   - Enrich.FromLogContext(), Enrich.WithMachineName(), Enrich.WithProperty("Application", "EduHub.Api")
-//   - WriteTo.Console with an output template that shows {CorrelationId}
-//   - Development only: MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", Information) to see the SQL
-//   - File sink: CompactJsonFormatter, path = Path.Combine(ctx.HostingEnvironment.ContentRootPath, ctx.Configuration["LogFile:Path"]),
-//     RollingInterval.Day, retainedFileCountLimit from "LogFile:RetainedFiles" (default 14).
-//     An empty LogFile:Path must turn the file sink OFF (containers log to the console only).
+// Serilog replaces the default logger. preserveStaticLogger lets tests start several hosts in one process.
+builder.Host.UseSerilog((ctx, services, lc) =>
+{
+    lc.MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+        .ReadFrom.Services(services)   // the test project plugs in an in-memory sink here
+        .Enrich.FromLogContext()
+        .Enrich.WithMachineName()
+        .Enrich.WithProperty("Application", "EduHub.Api")
+        .WriteTo.Console(outputTemplate:
+            "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {SourceContext} {Message:lj}{NewLine}{Exception}");
+
+    if (ctx.HostingEnvironment.IsDevelopment())   // show the SQL
+        lc.MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Information);
+
+    // An empty LogFile:Path turns the file sink off (containers log to the console only).
+    var logPath = ctx.Configuration["LogFile:Path"];
+    if (!string.IsNullOrWhiteSpace(logPath))
+        lc.WriteTo.File(
+            new CompactJsonFormatter(),
+            Path.Combine(ctx.HostingEnvironment.ContentRootPath, logPath),
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: ctx.Configuration.GetValue("LogFile:RetainedFiles", 14));
+}, preserveStaticLogger: true);
 
 // Controllers; enums travel as camelCase strings ("pending") instead of numbers.
 builder.Services.AddControllers().AddJsonOptions(o =>
@@ -71,9 +86,8 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 // TODO(ch3c-T2): app.UseMiddleware<CorrelationIdMiddleware>() here. It must run BEFORE request logging,
 //   otherwise the request summary line has no CorrelationId.
-// TODO(ch3c-T1): one summary line per HTTP request:
-//   app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
-//   (the explicit Logger makes the middleware use this host's logger instead of the static Log.Logger.)
+// One summary line per HTTP request. The explicit Logger is this host's logger, not the static Log.Logger.
+app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
 app.MapControllers();
 // TODO(ch3c-T5): app.MapHealthChecks("/health");
 app.Run();
