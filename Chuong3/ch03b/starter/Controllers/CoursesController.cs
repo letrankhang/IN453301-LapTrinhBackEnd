@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using EduHub.Api.Caching;
 using EduHub.Api.Dtos;
 using EduHub.Api.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace EduHub.Api.Controllers;
 
@@ -10,15 +12,18 @@ namespace EduHub.Api.Controllers;
 public class CoursesController : ControllerBase
 {
     private readonly ICourseService _courses;
+    private readonly IOutputCacheStore _outputCache;
 
-    // TODO(ch3b-T3): inject IOutputCacheStore (constructor) so the write actions below can evict the cached catalog.
-    public CoursesController(ICourseService courses) => _courses = courses;
+    public CoursesController(ICourseService courses, IOutputCacheStore outputCache)
+    {
+        _courses = courses;
+        _outputCache = outputCache;
+    }
 
     /// <summary>Id and title of every course. Cached on the server (Output Cache, tag "courses") and by the browser (Cache-Control).</summary>
-    // TODO(ch3b-T3): [OutputCache(PolicyName = CachePolicies.Catalog)] for the server-side copy, and
-    //   [ResponseCache(Duration = 30, Location = ResponseCacheLocation.Any)] so browsers and proxies may keep it 30 seconds
-    //   (header Cache-Control: public,max-age=30). The policy itself is registered in Program.cs (T3).
     [HttpGet("catalog")]
+    [OutputCache(PolicyName = CachePolicies.Catalog)]
+    [ResponseCache(Duration = 30, Location = ResponseCacheLocation.Any)]   // Cache-Control: public,max-age=30
     [ProducesResponseType<IReadOnlyList<CatalogItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<CatalogItemDto>>> Catalog()
         => Ok(await _courses.GetCatalogAsync());
@@ -45,35 +50,47 @@ public class CoursesController : ControllerBase
     }
 
     // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)] (401 without a token, 403 for a Member).
-    // TODO(ch3b-T3): after a successful create, await _outputCache.EvictByTagAsync(CachePolicies.CoursesTag, ct)
-    //   (add a CancellationToken parameter); the catalog must show the new course immediately.
     [HttpPost]
     [ProducesResponseType<CourseDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Create(CreateCourseRequest request)
+    public async Task<IActionResult> Create(CreateCourseRequest request, CancellationToken ct)
     {
         var result = await _courses.CreateAsync(request);   // 400 is automatic when the DTO is invalid
+        await EvictCatalogAsync(result, ct);
         return this.ToActionResult(result,
             dto => CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto));
     }
 
     // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)].
-    // TODO(ch3b-T3): evict the "courses" tag after a successful update.
     [HttpPut("{id:int}")]
     [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Update(int id, UpdateCourseRequest request)
-        => this.ToActionResult(await _courses.UpdateAsync(id, request), dto => Ok(dto));
+    public async Task<IActionResult> Update(int id, UpdateCourseRequest request, CancellationToken ct)
+    {
+        var result = await _courses.UpdateAsync(id, request);
+        await EvictCatalogAsync(result, ct);
+        return this.ToActionResult(result, dto => Ok(dto));
+    }
 
     // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.CanDeleteCourses)] (the token must carry Permission = courses.delete).
-    // TODO(ch3b-T3): evict the "courses" tag after a successful delete.
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Delete(int id)
-        => this.ToActionResult(await _courses.DeleteAsync(id), _ => NoContent());
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        var result = await _courses.DeleteAsync(id);
+        await EvictCatalogAsync(result, ct);
+        return this.ToActionResult(result, _ => NoContent());
+    }
+
+    /// <summary>Drops the cached catalog after a successful write, so the next read shows the change.</summary>
+    private async Task EvictCatalogAsync<T>(ServiceResult<T> result, CancellationToken ct)
+    {
+        if (result.Error == ErrorKind.None)
+            await _outputCache.EvictByTagAsync(CachePolicies.CoursesTag, ct);
+    }
 }

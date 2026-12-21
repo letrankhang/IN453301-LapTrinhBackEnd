@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EduHub.Api.Caching;
 using EduHub.Api.Data;
 using EduHub.Api.Diagnostics;
 using EduHub.Api.Domain;
@@ -49,8 +50,10 @@ builder.Services.AddStackExchangeRedisCache(o =>                          // IDi
 });
 
 // ---- ch3b-T3: Output Caching -----------------------------------------------------------------
-// TODO(ch3b-T3): builder.Services.AddOutputCache(...) with a policy named CachePolicies.Catalog:
-//   Expire(60 seconds), Tag(CachePolicies.CoursesTag), SetVaryByHeader("Origin"). Then app.UseOutputCache() below.
+builder.Services.AddOutputCache(o => o.AddPolicy(CachePolicies.Catalog, p => p
+    .Expire(TimeSpan.FromSeconds(60))
+    .Tag(CachePolicies.CoursesTag)
+    .SetVaryByHeader("Origin")));   // the CORS headers depend on the Origin
 
 // ---- ch3b-T4: typed HttpClient + resilience --------------------------------------------------
 // TODO(ch3b-T4): builder.Services.AddHttpClient<WeatherClient>(client => { BaseAddress = new Uri(cfg["Weather:BaseUrl"]!); UserAgent "EduHub/1.0" })
@@ -109,6 +112,6 @@ app.UseMiddleware<RequestTimingMiddleware>();
 // TODO(ch3b-T6): app.UseCors(AuthPolicies.CorsFrontend);   // first, so even a 401 carries the CORS headers
 // TODO(ch3b-T5): app.UseAuthentication();                  // "who are you?"
 // TODO(ch3b-T5): app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
-// TODO(ch3b-T3): app.UseOutputCache();                     // after CORS and authorization
+app.UseOutputCache();                     // after CORS and authorization
 app.MapControllers();
 app.Run();
