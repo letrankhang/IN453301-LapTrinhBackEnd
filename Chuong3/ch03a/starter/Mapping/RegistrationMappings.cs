@@ -5,6 +5,7 @@ namespace EduHub.Api.Mapping;
 
 public static class RegistrationMappings
 {
-    // TODO(ch3a-T2): Registration -> RegistrationDto. Registration.Member must be loaded (member name).
-    public static RegistrationDto ToDto(this Registration r) => throw new NotImplementedException("TODO(ch3a-T2)");
+    /// <summary>Registration.Member must be loaded because the DTO carries the member name.</summary>
+    public static RegistrationDto ToDto(this Registration r)
+        => new(r.Id, r.MemberId, r.Member.FullName, r.CourseId, r.Status, r.RegisteredAt);
 }
