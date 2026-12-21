@@ -1,0 +1,37 @@
+using System.Security.Claims;
+using System.Text;
+using EduHub.Api.Data;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace EduHub.Api.Services;
+
+public class TokenService(IConfiguration config, UserManager<ApplicationUser> users) : ITokenService
+{
+    public async Task<TokenResult> CreateAccessTokenAsync(ApplicationUser user)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id),
+            new(ClaimTypes.Email, user.Email!),
+            new(ClaimTypes.Name, user.UserName!),
+        };
+        claims.AddRange((await users.GetRolesAsync(user)).Select(role => new Claim(ClaimTypes.Role, role)));
+        claims.AddRange(await users.GetClaimsAsync(user));   // e.g. Permission = courses.delete
+
+        // The secret is configuration, never code.
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:SecretKey"]!));
+        var expires = DateTime.UtcNow.AddMinutes(config.GetValue("Jwt:ExpiresMinutes", 30));
+
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(claims),
+            Issuer = config["Jwt:Issuer"],
+            Audience = config["Jwt:Audience"],
+            Expires = expires,
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+        });
+        return new TokenResult(token, expires);
+    }
+}
