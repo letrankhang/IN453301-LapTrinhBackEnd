@@ -34,6 +34,12 @@ dotnet run                # http://localhost:5080 ; tài liệu Scalar: /scalar/
 
 Ở Development, `Program.cs` hoàn chỉnh tự áp dụng migration và nạp dữ liệu mẫu; khối đó cần có bảng nên chỉ bật (bỏ chú thích) **sau khi xong T3**. Trước đó vẫn chạy được để thử Scalar và 400 của T2. Dùng CSDL khác: `export ConnectionStrings__Default="Host=...;Database=...;Username=...;Password=..."` (không commit mật khẩu thật).
 
+Nếu PostgreSQL trên máy dùng mật khẩu khác `postgres`, lưu chuỗi kết nối bằng user-secrets (nằm ngoài kho mã, không bị commit):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=eduhub;Username=postgres;Password=<mat-khau>"
+```
+
 ## Migration (T3)
 
 ```bash
@@ -51,6 +57,8 @@ API chạy ở Development, cửa sổ khác:
 ```bash
 scripts/smoke.sh          # in PASS/FAIL theo mã nhiệm vụ; không sửa tệp này
 ```
+
+Trên Windows (Git Bash) dùng `scripts/smoke-windows.sh` để dữ liệu tiếng Việt không bị `curl` làm hỏng.
 
 Chạy trên CSDL trống (để dữ liệu mẫu đúng). Nhóm T4–T6 chỉ xanh khi T1–T3 xong. Ngoài ra: xem log SQL trong cửa sổ `dotnet run` — `GET /api/courses` chỉ được có **một** câu `SELECT`.
 
