@@ -35,6 +35,12 @@ dotnet run                # http://localhost:5081 ; Scalar: /scalar/v1
 
 Ở Development, `Program.cs` tự áp dụng migration và nạp dữ liệu mẫu. Tài khoản Admin mẫu (`admin@eduhub.local` / `Admin@12345`) chỉ được tạo sau khi em bật `IdentitySeeder` ở T5. Dùng CSDL hoặc Redis khác: `export ConnectionStrings__Default="..."`, `export Redis__ConnectionString=localhost:6380`. Không commit khoá hoặc mật khẩu thật; khoá ký JWT trong `appsettings.Development.json` chỉ dành cho máy học tập.
 
+Nếu PostgreSQL trên máy dùng mật khẩu khác `postgres`, lưu chuỗi kết nối bằng user-secrets (nằm ngoài kho mã, không bị commit), rồi chỉ cần bật Redis bằng `docker compose up -d redis`:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=eduhub_ch03b;Username=postgres;Password=<mat-khau>"
+```
+
 ## Tự kiểm tra
 
 API chạy ở Development, cửa sổ khác:
@@ -42,6 +48,8 @@ API chạy ở Development, cửa sổ khác:
 ```bash
 scripts/smoke.sh          # in PASS/FAIL theo mã nhiệm vụ (68 kiểm tra, khoảng 20 giây); không sửa tệp này
 ```
+
+Trên Windows (Git Bash) dùng `scripts/smoke-windows.sh` để dữ liệu tiếng Việt không bị `curl` làm hỏng.
 
 Lúc mới tải starter nhiều kiểm tra `FAIL` là bình thường. Các kiểm tra "xoá cache" chỉ tính khi mục đó thực sự đã vào cache. Xem số câu SQL trong cửa sổ `dotnet run`: lần đọc thứ hai của cùng một khoá học không được có câu `SELECT` nào.
 
