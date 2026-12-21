@@ -13,6 +13,6 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder mb)
     {
-        // TODO(ch3a-T3): load every IEntityTypeConfiguration in this assembly (ApplyConfigurationsFromAssembly).
+        mb.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 }

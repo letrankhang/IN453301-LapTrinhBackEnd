@@ -36,14 +36,14 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 
-    // TODO(ch3a-T3): enable once the InitialCreate migration exists.
-    // if (!EF.IsDesignTime)
-    // {
-    //     using var scope = app.Services.CreateScope();
-    //     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    //     await db.Database.MigrateAsync();
-    //     await DbSeeder.SeedAsync(db);
-    // }
+    // Skipped at design time so that "dotnet ef" commands do not run the seeder.
+    if (!EF.IsDesignTime)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        await DbSeeder.SeedAsync(db);
+    }
 }
 
 app.MapControllers();
