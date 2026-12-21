@@ -84,8 +84,7 @@ if (!EF.IsDesignTime)
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-// TODO(ch3c-T2): app.UseMiddleware<CorrelationIdMiddleware>() here. It must run BEFORE request logging,
-//   otherwise the request summary line has no CorrelationId.
+app.UseMiddleware<CorrelationIdMiddleware>();   // before request logging, so the summary line has the id
 // One summary line per HTTP request. The explicit Logger is this host's logger, not the static Log.Logger.
 app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
 app.MapControllers();
