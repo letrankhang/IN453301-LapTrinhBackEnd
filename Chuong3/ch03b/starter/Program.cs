@@ -7,7 +7,10 @@ using EduHub.Api.Domain;
 using EduHub.Api.FakeWeather;
 using EduHub.Api.Middleware;
 using EduHub.Api.Services;
+using EduHub.Api.Weather;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Http.Resilience;
+using Polly;
 using Scalar.AspNetCore;
 using StackExchange.Redis;
 
@@ -56,14 +59,28 @@ builder.Services.AddOutputCache(o => o.AddPolicy(CachePolicies.Catalog, p => p
     .SetVaryByHeader("Origin")));   // the CORS headers depend on the Origin
 
 // ---- ch3b-T4: typed HttpClient + resilience --------------------------------------------------
-// TODO(ch3b-T4): builder.Services.AddHttpClient<WeatherClient>(client => { BaseAddress = new Uri(cfg["Weather:BaseUrl"]!); UserAgent "EduHub/1.0" })
-//   .AddStandardResilienceHandler(o => { ... }) and set, from the "Weather" section of appsettings:
-//     AttemptTimeout   <- AttemptTimeoutSeconds        TotalRequestTimeout <- TotalTimeoutSeconds
-//     Retry.MaxRetryAttempts <- MaxRetryAttempts       Retry.Delay <- RetryDelayMs (Exponential backoff, UseJitter = true)
-//     Retry.DisableForUnsafeHttpMethods()
-//     CircuitBreaker.FailureRatio = 0.5, MinimumThroughput <- CircuitMinimumThroughput,
-//     SamplingDuration <- CircuitSamplingSeconds, BreakDuration <- CircuitBreakSeconds
-//   (usings: Microsoft.Extensions.Http.Resilience, Polly)
+var weather = cfg.GetSection("Weather");
+builder.Services.AddHttpClient<WeatherClient>(client =>
+    {
+        client.BaseAddress = new Uri(weather["BaseUrl"]!);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EduHub/1.0");
+    })
+    .AddStandardResilienceHandler(o =>
+    {
+        o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(weather.GetValue<double>("AttemptTimeoutSeconds"));
+        o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(weather.GetValue<double>("TotalTimeoutSeconds"));
+
+        o.Retry.MaxRetryAttempts = weather.GetValue<int>("MaxRetryAttempts");
+        o.Retry.Delay = TimeSpan.FromMilliseconds(weather.GetValue<double>("RetryDelayMs"));
+        o.Retry.BackoffType = DelayBackoffType.Exponential;
+        o.Retry.UseJitter = true;
+        o.Retry.DisableForUnsafeHttpMethods();   // never repeat a POST
+
+        o.CircuitBreaker.FailureRatio = 0.5;
+        o.CircuitBreaker.MinimumThroughput = weather.GetValue<int>("CircuitMinimumThroughput");
+        o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(weather.GetValue<double>("CircuitSamplingSeconds"));
+        o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(weather.GetValue<double>("CircuitBreakSeconds"));
+    });
 if (builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<FakeWeatherState>();         // local stand-in for the weather API (given)
 
