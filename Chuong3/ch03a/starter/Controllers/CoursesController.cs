@@ -19,20 +19,25 @@ public class CoursesController : ControllerBase
         [FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int size = 10)
         => throw new NotImplementedException("TODO(ch3a-T6)");
 
-    // TODO(ch3a-T4): 200 with the DTO, or a 404 Problem Details when GetAsync returns null
-    //   (Problem(title: "Not Found", detail: ..., statusCode: StatusCodes.Status404NotFound)).
     [HttpGet("{id:int}")]
-    public Task<ActionResult<CourseDetailDto>> GetById(int id) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<ActionResult<CourseDetailDto>> GetById(int id)
+    {
+        var course = await _courses.GetAsync(id);
+        return course is null
+            ? Problem(title: "Not Found", detail: $"Course {id} was not found.", statusCode: StatusCodes.Status404NotFound)
+            : Ok(course);
+    }
 
-    // TODO(ch3a-T4): 201 with a Location header: this.ToActionResult(result, dto => CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto)).
     [HttpPost]
-    public Task<IActionResult> Create(CreateCourseRequest request) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<IActionResult> Create(CreateCourseRequest request)
+        => this.ToActionResult(await _courses.CreateAsync(request),
+            dto => CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto));
 
-    // TODO(ch3a-T4): 200 with the updated course, or 404 / 409 through this.ToActionResult(...).
     [HttpPut("{id:int}")]
-    public Task<IActionResult> Update(int id, UpdateCourseRequest request) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<IActionResult> Update(int id, UpdateCourseRequest request)
+        => this.ToActionResult(await _courses.UpdateAsync(id, request), dto => Ok(dto));
 
-    // TODO(ch3a-T4): 204 No Content, or 404 / 409 through this.ToActionResult(...).
     [HttpDelete("{id:int}")]
-    public Task<IActionResult> Delete(int id) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<IActionResult> Delete(int id)
+        => this.ToActionResult(await _courses.DeleteAsync(id), _ => NoContent());
 }

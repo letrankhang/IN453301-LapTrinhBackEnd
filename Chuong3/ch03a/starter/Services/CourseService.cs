@@ -13,19 +13,44 @@ public class CourseService : ICourseService
     public Task<IReadOnlyList<CourseDetailDto>> GetAllAsync(string? search, int page, int size)
         => throw new NotImplementedException("TODO(ch3a-T6)");
 
-    // TODO(ch3a-T4): repository.GetSummaryAsync mapped to CourseDetailDto; null when not found.
-    public Task<CourseDetailDto?> GetAsync(int id) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<CourseDetailDto?> GetAsync(int id) => (await _courses.GetSummaryAsync(id))?.ToDto();
 
-    // TODO(ch3a-T4): Conflict when the (trimmed) title already exists; otherwise ToEntity, Add, SaveChangesAsync,
-    //   return Ok(entity.ToDto()).
-    public Task<ServiceResult<CourseDto>> CreateAsync(CreateCourseRequest request)
-        => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<ServiceResult<CourseDto>> CreateAsync(CreateCourseRequest request)
+    {
+        var entity = request.ToEntity();
+        if (await _courses.TitleExistsAsync(entity.Title))
+            return ServiceResult<CourseDto>.Conflict($"A course titled '{entity.Title}' already exists.");
 
-    // TODO(ch3a-T4): NotFound when the course is missing; Conflict when ANOTHER course has the title;
-    //   otherwise request.ApplyTo(entity) and SaveChangesAsync.
-    public Task<ServiceResult<CourseDto>> UpdateAsync(int id, UpdateCourseRequest request)
-        => throw new NotImplementedException("TODO(ch3a-T4)");
+        _courses.Add(entity);
+        await _courses.SaveChangesAsync();
+        return ServiceResult<CourseDto>.Ok(entity.ToDto());
+    }
 
-    // TODO(ch3a-T4): NotFound when missing; Conflict when HasRegistrationsAsync; otherwise Remove and save.
-    public Task<ServiceResult<bool>> DeleteAsync(int id) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<ServiceResult<CourseDto>> UpdateAsync(int id, UpdateCourseRequest request)
+    {
+        var entity = await _courses.GetByIdAsync(id);
+        if (entity is null)
+            return ServiceResult<CourseDto>.NotFound($"Course {id} was not found.");
+
+        var title = request.Title.Trim();
+        if (await _courses.TitleExistsAsync(title, exceptId: id))
+            return ServiceResult<CourseDto>.Conflict($"A course titled '{title}' already exists.");
+
+        request.ApplyTo(entity);
+        await _courses.SaveChangesAsync();
+        return ServiceResult<CourseDto>.Ok(entity.ToDto());
+    }
+
+    public async Task<ServiceResult<bool>> DeleteAsync(int id)
+    {
+        var entity = await _courses.GetByIdAsync(id);
+        if (entity is null)
+            return ServiceResult<bool>.NotFound($"Course {id} was not found.");
+        if (await _courses.HasRegistrationsAsync(id))
+            return ServiceResult<bool>.Conflict($"Course {id} has registrations and cannot be deleted.");
+
+        _courses.Remove(entity);
+        await _courses.SaveChangesAsync();
+        return ServiceResult<bool>.Ok(true);
+    }
 }
