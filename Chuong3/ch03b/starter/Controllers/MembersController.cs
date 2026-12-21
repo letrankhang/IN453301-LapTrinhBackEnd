@@ -1,13 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 using EduHub.Api.Dtos;
+using EduHub.Api.Security;
 using EduHub.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EduHub.Api.Controllers;
 
 [ApiController]
-// TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)] on the whole controller (member records hold e-mail addresses),
-//   plus [ProducesResponseType] 401 and 403.
+[Authorize(Policy = AuthPolicies.AdminOnly)]   // member records hold e-mail addresses
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/[controller]")]
 public class MembersController : ControllerBase
 {

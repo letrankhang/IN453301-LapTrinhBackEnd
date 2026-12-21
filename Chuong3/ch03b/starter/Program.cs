@@ -7,6 +7,7 @@ using EduHub.Api.Diagnostics;
 using EduHub.Api.Domain;
 using EduHub.Api.FakeWeather;
 using EduHub.Api.Middleware;
+using EduHub.Api.Security;
 using EduHub.Api.Services;
 using EduHub.Api.Weather;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -115,14 +116,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
         ClockSkew = TimeSpan.FromMinutes(1),
     });
-builder.Services.AddAuthorization();
 
 // ---- ch3b-T6: authorization policies + CORS (needs T5) ----------------------------------
-// TODO(ch3b-T6): builder.Services.AddAuthorizationBuilder()
-//   .AddPolicy(AuthPolicies.AdminOnly, p => p.RequireRole(IdentitySeeder.AdminRole))
-//   .AddPolicy(AuthPolicies.CanDeleteCourses, p => p.RequireClaim(IdentitySeeder.PermissionClaim, IdentitySeeder.CoursesDeletePermission));
-// TODO(ch3b-T6): builder.Services.AddCors(o => o.AddPolicy(AuthPolicies.CorsFrontend, p => p.WithOrigins(<Cors:AllowedOrigins from appsettings>)
-//   .AllowAnyHeader().AllowAnyMethod())). Exact origins only (the IN4529 front-end runs on http://localhost:5173): never AllowAnyOrigin.
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthPolicies.AdminOnly, p => p.RequireRole(IdentitySeeder.AdminRole))
+    .AddPolicy(AuthPolicies.CanDeleteCourses, p => p.RequireClaim(
+        IdentitySeeder.PermissionClaim, IdentitySeeder.CoursesDeletePermission));
+
+// Exact origins only: never AllowAnyOrigin.
+var allowedOrigins = cfg.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddPolicy(AuthPolicies.CorsFrontend, p => p
+    .WithOrigins(allowedOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
 
 var app = builder.Build();
 
@@ -148,7 +154,7 @@ if (app.Environment.IsDevelopment() && !EF.IsDesignTime)
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseMiddleware<RequestTimingMiddleware>();
-// TODO(ch3b-T6): app.UseCors(AuthPolicies.CorsFrontend);   // first, so even a 401 carries the CORS headers
+app.UseCors(AuthPolicies.CorsFrontend);   // first, so even a 401 carries the CORS headers
 app.UseAuthentication();                  // "who are you?"
 app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
 app.UseOutputCache();                     // after CORS and authorization

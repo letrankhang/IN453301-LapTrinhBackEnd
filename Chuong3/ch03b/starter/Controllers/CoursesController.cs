@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using EduHub.Api.Caching;
 using EduHub.Api.Dtos;
+using EduHub.Api.Security;
 using EduHub.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 
@@ -49,8 +51,10 @@ public class CoursesController : ControllerBase
             : Ok(dto);
     }
 
-    // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)] (401 without a token, 403 for a Member).
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPost]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<CourseDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -62,8 +66,10 @@ public class CoursesController : ControllerBase
             dto => CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto));
     }
 
-    // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)].
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPut("{id:int}")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -75,8 +81,10 @@ public class CoursesController : ControllerBase
         return this.ToActionResult(result, dto => Ok(dto));
     }
 
-    // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.CanDeleteCourses)] (the token must carry Permission = courses.delete).
+    [Authorize(Policy = AuthPolicies.CanDeleteCourses)]
     [HttpDelete("{id:int}")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
