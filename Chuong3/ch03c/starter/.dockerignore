@@ -1,0 +1,21 @@
+# Keep the build context small and free of secrets.
+**/bin/
+**/obj/
+**/logs/
+**/TestResults/
+**/coverage/
+**/.vs/
+**/.idea/
+**/*.user
+**/appsettings.Local.json
+**/.env
+**/.env.*
+.git/
+.github/
+.config/
+tests/
+postman/
+scripts/
+**/*.md
+Dockerfile
+docker-compose*.yml
