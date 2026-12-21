@@ -8,8 +8,7 @@ using Moq;
 namespace EduHub.Api.Tests.Unit;
 
 // ch3c-T3: unit tests of CourseService. The repository is a Moq mock, so no database is involved.
-// The first test is finished as a model. Replace every Assert.Fail("TODO ...") with a real test:
-// same Arrange - Act - Assert layout, one behaviour per test, names like Method_Situation_Expected.
+// Arrange - Act - Assert layout, one behaviour per test, names like Method_Situation_Expected.
 public class CourseServiceTests
 {
     private readonly Mock<ICourseRepository> _repo = new();
@@ -37,51 +36,80 @@ public class CourseServiceTests
     }
 
     [Fact]
-    public Task Create_DuplicateTitle_ReturnsConflict_AndSavesNothing()
+    public async Task Create_DuplicateTitle_ReturnsConflict_AndSavesNothing()
     {
-        // TODO(ch3c-T3): TitleExistsAsync returns true -> Conflict; Verify Add and SaveChangesAsync were Times.Never.
-        Assert.Fail("TODO(ch3c-T3)");
-        return Task.CompletedTask;
+        _repo.Setup(r => r.TitleExistsAsync("Docker 101", It.IsAny<int?>())).ReturnsAsync(true);
+
+        var result = await _service.CreateAsync(NewCourse("Docker 101"));
+
+        Assert.Equal(ErrorKind.Conflict, result.Error);
+        _repo.Verify(r => r.Add(It.IsAny<Course>()), Times.Never);
+        _repo.Verify(r => r.SaveChangesAsync(), Times.Never);
     }
 
-    // TODO(ch3c-T3): turn this into a [Theory] with [InlineData("  Web  ", "Web")], [InlineData("\tAPI\n", "API")], ...
-    //   Check the stored title is trimmed AND that TitleExistsAsync was called with the trimmed title.
-    [Fact]
-    public Task Create_TrimsTheTitle()
+    [Theory]
+    [InlineData("  Web  ", "Web")]
+    [InlineData("\tAPI\n", "API")]
+    [InlineData("Lập trình  Web ", "Lập trình  Web")]   // inner spaces are kept
+    public async Task Create_TrimsTheTitle(string sent, string stored)
     {
-        Assert.Fail("TODO(ch3c-T3)");
-        return Task.CompletedTask;
-    }
+        var result = await _service.CreateAsync(NewCourse(sent));
 
-    [Fact]
-    public Task Update_MissingCourse_ReturnsNotFound_WithoutCheckingTheTitle()
-    {
-        // TODO(ch3c-T3): GetByIdAsync(99) returns null -> NotFound; Verify TitleExistsAsync and SaveChangesAsync Never.
-        Assert.Fail("TODO(ch3c-T3)");
-        return Task.CompletedTask;
-    }
-
-    [Fact]
-    public Task Update_TitleOfAnotherCourse_ReturnsConflict()
-    {
-        // TODO(ch3c-T3): GetByIdAsync(5) returns a course; Setup TitleExistsAsync("Taken", 5) -> true; expect Conflict and no save.
-        Assert.Fail("TODO(ch3c-T3)");
-        return Task.CompletedTask;
+        Assert.Equal(stored, result.Value!.Title);
+        _repo.Verify(r => r.TitleExistsAsync(stored, It.IsAny<int?>()), Times.Once);
+        _repo.Verify(r => r.Add(It.Is<Course>(c => c.Title == stored)), Times.Once);
     }
 
     [Fact]
-    public Task Delete_CourseWithRegistrations_ReturnsConflict_AndRemovesNothing()
+    public async Task Update_MissingCourse_ReturnsNotFound_WithoutCheckingTheTitle()
     {
-        // TODO(ch3c-T3): HasRegistrationsAsync returns true -> Conflict; Verify Remove was Times.Never.
-        Assert.Fail("TODO(ch3c-T3)");
-        return Task.CompletedTask;
+        _repo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Course?)null);
+
+        var result = await _service.UpdateAsync(99, new UpdateCourseRequest { Title = "Any", Capacity = 1 });
+
+        Assert.Equal(ErrorKind.NotFound, result.Error);
+        _repo.Verify(r => r.TitleExistsAsync(It.IsAny<string>(), It.IsAny<int?>()), Times.Never);
+        _repo.Verify(r => r.SaveChangesAsync(), Times.Never);
     }
 
     [Fact]
-    public Task Delete_CourseWithoutRegistrations_RemovesAndSaves()
+    public async Task Update_TitleOfAnotherCourse_ReturnsConflict()
     {
-        // TODO(ch3c-T3): HasRegistrationsAsync returns false -> Ok; Verify Remove(course) and SaveChangesAsync were Times.Once.
-        Assert.Fail("TODO(ch3c-T3)");
-        return Task.CompletedTask;
+        var course = new Course { Id = 5, Title = "Original", Capacity = 10 };
+        _repo.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(course);
+        _repo.Setup(r => r.TitleExistsAsync("Taken", 5)).ReturnsAsync(true);
+
+        var result = await _service.UpdateAsync(5, new UpdateCourseRequest { Title = "Taken", Capacity = 10 });
+
+        Assert.Equal(ErrorKind.Conflict, result.Error);
+        Assert.Equal("Original", course.Title);
+        _repo.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Delete_CourseWithRegistrations_ReturnsConflict_AndRemovesNothing()
+    {
+        _repo.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(new Course { Id = 5 });
+        _repo.Setup(r => r.HasRegistrationsAsync(5)).ReturnsAsync(true);
+
+        var result = await _service.DeleteAsync(5);
+
+        Assert.Equal(ErrorKind.Conflict, result.Error);
+        _repo.Verify(r => r.Remove(It.IsAny<Course>()), Times.Never);
+        _repo.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Delete_CourseWithoutRegistrations_RemovesAndSaves()
+    {
+        var course = new Course { Id = 5 };
+        _repo.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(course);
+        _repo.Setup(r => r.HasRegistrationsAsync(5)).ReturnsAsync(false);
+
+        var result = await _service.DeleteAsync(5);
+
+        Assert.Equal(ErrorKind.None, result.Error);
+        _repo.Verify(r => r.Remove(course), Times.Once);
+        _repo.Verify(r => r.SaveChangesAsync(), Times.Once);
     }
 }
