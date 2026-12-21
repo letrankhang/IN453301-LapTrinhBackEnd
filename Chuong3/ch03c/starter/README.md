@@ -35,6 +35,12 @@ dotnet run --project src/EduHub.Api      # http://localhost:5082 ; Scalar: /scal
 
 (Trước khi chạy `docker compose` hãy `cp .env.example .env` và đặt `DB_PASSWORD`.) Ở Development, ứng dụng tự áp dụng migration và nạp dữ liệu mẫu. Không commit mật khẩu thật.
 
+Muốn dùng PostgreSQL cài sẵn trên máy thay cho Docker, lưu chuỗi kết nối bằng user-secrets (nằm ngoài kho mã, không bị commit):
+
+```bash
+dotnet user-secrets --project src/EduHub.Api set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=eduhub_ch03c;Username=postgres;Password=<mat-khau>"
+```
+
 ## Tự kiểm tra
 
 ```bash
@@ -44,6 +50,8 @@ npx -y newman run postman/eduhub.postman_collection.json -e postman/eduhub.postm
 docker build -t eduhub-api:ch03c .
 DB_PASSWORD=... docker compose up -d --build --wait && curl localhost:5082/health
 ```
+
+Trên Windows (Git Bash) dùng `scripts/smoke-windows.sh` để dữ liệu tiếng Việt không bị `curl` làm hỏng.
 
 Chạy `scripts/smoke.sh` với container: `SKIP_LOGFILE=1 scripts/smoke.sh`. Thử xong thì `docker compose down`.
 
