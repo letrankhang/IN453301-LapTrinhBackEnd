@@ -17,14 +17,12 @@ public class RegistrationsController : ControllerBase
     public Task<IActionResult> GetByCourse(int courseId, [FromQuery] RegistrationStatus? status)
         => throw new NotImplementedException("TODO(ch3a-T6)");
 
-    // TODO(ch3a-T5): 201 Created with Location "/api/registrations/{id}", or 404 / 409 through this.ToActionResult(...).
     [HttpPost("courses/{courseId:int}/registrations")]
-    public Task<IActionResult> Register(int courseId, CreateRegistrationRequest request)
-        => throw new NotImplementedException("TODO(ch3a-T5)");
+    public async Task<IActionResult> Register(int courseId, CreateRegistrationRequest request)
+        => this.ToActionResult(await _registrations.RegisterAsync(courseId, request.MemberId),
+            dto => Created($"/api/registrations/{dto.Id}", dto));
 
-    // TODO(ch3a-T5): 200 with the updated registration, or 404 / 409. request.Status is never null here
-    //   once the DTO validation of T2 is in place (use request.Status!.Value).
     [HttpPatch("registrations/{id:int}")]
-    public Task<IActionResult> ChangeStatus(int id, UpdateRegistrationStatusRequest request)
-        => throw new NotImplementedException("TODO(ch3a-T5)");
+    public async Task<IActionResult> ChangeStatus(int id, UpdateRegistrationStatusRequest request)
+        => this.ToActionResult(await _registrations.ChangeStatusAsync(id, request.Status!.Value), dto => Ok(dto));
 }
