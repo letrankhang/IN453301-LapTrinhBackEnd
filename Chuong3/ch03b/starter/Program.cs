@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EduHub.Api.Caching;
@@ -8,8 +9,11 @@ using EduHub.Api.FakeWeather;
 using EduHub.Api.Middleware;
 using EduHub.Api.Services;
 using EduHub.Api.Weather;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.IdentityModel.Tokens;
 using Polly;
 using Scalar.AspNetCore;
 using StackExchange.Redis;
@@ -85,14 +89,33 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<FakeWeatherState>();         // local stand-in for the weather API (given)
 
 // ---- ch3b-T5: Identity + JWT -----------------------------------------------------------------
-// TODO(ch3b-T5): builder.Services.AddIdentityCore<ApplicationUser>(o => { Password.RequiredLength = 8; User.RequireUniqueEmail = true;
-//   Lockout.MaxFailedAccessAttempts = 5; }).AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDbContext>();
-// TODO(ch3b-T5): builder.Services.AddScoped<ITokenService, TokenService>();
-// TODO(ch3b-T5): read Jwt:SecretKey (fail at start-up if it is missing and !EF.IsDesignTime), then
-//   builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
-//   { ValidateIssuer, ValidIssuer, ValidateAudience, ValidAudience, ValidateLifetime = true, ValidateIssuerSigningKey = true,
-//     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)), ClockSkew = TimeSpan.FromMinutes(1) });
-// TODO(ch3b-T5): builder.Services.AddAuthorization();   // needed by [Authorize] on GET /api/auth/me (T6 adds the named policies)
+builder.Services.AddIdentityCore<ApplicationUser>(o =>
+    {
+        o.Password.RequiredLength = 8;
+        o.User.RequireUniqueEmail = true;
+        o.Lockout.MaxFailedAccessAttempts = 5;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddScoped<ITokenService, TokenService>();
+
+var jwtSecret = cfg["Jwt:SecretKey"] ?? "";
+if (string.IsNullOrWhiteSpace(jwtSecret) && !EF.IsDesignTime)
+    throw new InvalidOperationException("Jwt:SecretKey is not configured (use an environment variable or user-secrets).");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = cfg["Jwt:Issuer"],
+        ValidateAudience = true,
+        ValidAudience = cfg["Jwt:Audience"],
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
+        ClockSkew = TimeSpan.FromMinutes(1),
+    });
+builder.Services.AddAuthorization();
 
 // ---- ch3b-T6: authorization policies + CORS (needs T5) ----------------------------------
 // TODO(ch3b-T6): builder.Services.AddAuthorizationBuilder()
@@ -119,16 +142,15 @@ if (app.Environment.IsDevelopment() && !EF.IsDesignTime)
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
     await DbSeeder.SeedAsync(db);
-    // TODO(ch3b-T5): after Identity is registered, add: await IdentitySeeder.SeedAsync(scope.ServiceProvider, cfg);
-    //   (creates the roles Admin and Member and the sample administrator from Seed:Admin in appsettings.Development.json)
+    await IdentitySeeder.SeedAsync(scope.ServiceProvider, cfg);
 }
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseMiddleware<RequestTimingMiddleware>();
 // TODO(ch3b-T6): app.UseCors(AuthPolicies.CorsFrontend);   // first, so even a 401 carries the CORS headers
-// TODO(ch3b-T5): app.UseAuthentication();                  // "who are you?"
-// TODO(ch3b-T5): app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
+app.UseAuthentication();                  // "who are you?"
+app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
 app.UseOutputCache();                     // after CORS and authorization
 app.MapControllers();
 app.Run();
