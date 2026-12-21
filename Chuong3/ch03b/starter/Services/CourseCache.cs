@@ -5,8 +5,8 @@ using Microsoft.Extensions.Caching.Memory;
 namespace EduHub.Api.Services;
 
 /// <summary>
-/// Cache for course reads (see ICourseCache). CourseService and RegistrationService already call these methods in
-/// the right places; right now every method just goes to the database. Your work is in this file: T1 and T2.
+/// Cache for course reads (see ICourseCache). CourseService and RegistrationService call these methods
+/// around their reads and after their writes.
 /// </summary>
 public sealed class CourseCache : ICourseCache
 {
@@ -29,19 +29,23 @@ public sealed class CourseCache : ICourseCache
 
     // ---- ch3b-T1: IMemoryCache, cache-aside ----
 
-    // TODO(ch3b-T1): cache-aside with IMemoryCache.
-    //   1. key = DetailKey(id); if _memory.TryGetValue(key, out CourseDetailDto? cached) return cached (a hit runs no SQL).
-    //   2. otherwise call load(); store a NON-null result with MemoryCacheEntryOptions:
-    //      AbsoluteExpirationRelativeToNow = 5 minutes and SlidingExpiration = 1 minute.
-    //   3. never cache "not found" (null): the course may be created a second later.
-    public Task<CourseDetailDto?> GetOrLoadDetailAsync(int id, Func<Task<CourseDetailDto?>> load)
-        => load();
-
-    // TODO(ch3b-T1): invalidation. Remove DetailKey(id) from _memory. CourseService calls this after PUT and DELETE,
-    //   RegistrationService after every change of a registration (it changes RegisteredCount).
-    public void RemoveDetail(int id)
+    public async Task<CourseDetailDto?> GetOrLoadDetailAsync(int id, Func<Task<CourseDetailDto?>> load)
     {
+        var key = DetailKey(id);
+        if (_memory.TryGetValue(key, out CourseDetailDto? cached))
+            return cached;
+
+        var dto = await load();
+        if (dto is not null)   // "not found" is never cached: the course may be created a second later
+            _memory.Set(key, dto, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+                SlidingExpiration = TimeSpan.FromMinutes(1),
+            });
+        return dto;
     }
+
+    public void RemoveDetail(int id) => _memory.Remove(DetailKey(id));
 
     // ---- ch3b-T2: IDistributedCache (Redis), cache-aside with a version key ----
 
